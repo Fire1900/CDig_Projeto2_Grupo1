@@ -3,12 +3,12 @@
  * PROJETO 2 - CONTROLE DIGITAL DE TEMPERATURA (GRUPO 1) - PASSO 6
  * Controle PI Anti-Windup no Espaço de Estados + Observador de Perturbações
  * Versão com Equações de Estado Diretas (Sem Matrizes / Sem Loops)
- * Autores: Samira & André - UnB 2026.1
+ * Alunos: Samira & André - UnB 2026.1
  * Placa: ESP32 Dev Module
  * ------------------------------------------------------------------------------
  * Mapeamento Físico de Portas / Pinos (Bancada):
- * - Sensor LM35 Processo (Aquecedor): GPIO 34 (ADC1_CH6)
- * - Sensor LM35 Ambiente:            GPIO 32 (ADC1_CH4)
+ * - Sensor LM35 Processo (Aquecedor): GPIO 34 
+ * - Sensor LM35 Ambiente:            GPIO 32 
  * - Saída PWM Aquecedor (TIP31C):    GPIO 25 (1000 Hz, 16 bits: 0 a 65535)
  * - Saída PWM Cooler (Driver/TIP31): GPIO 26 (33 Hz, 16 bits: 0 a 65535)
  * - LED Onboard (Heartbeat):         GPIO 2
@@ -19,8 +19,8 @@
 #include <math.h>
 
 // --- 1. Mapeamento de Pinos da Bancada ---
-const int PINO_LM35_PROCESSO = 34; // ADC1_CH6 (Processo - Aquecedor)
-const int PINO_LM35_AMBIENTE = 32; // ADC1_CH4 (Ambiente)
+const int PINO_LM35_PROCESSO = 34; // (Processo - Aquecedor)
+const int PINO_LM35_AMBIENTE = 32; // (Ambiente)
 const int PINO_PWM_AQUECEDOR = 25; // Saída PWM para TIP31 (Resistores de Aquecimento)
 const int PINO_PWM_COOLER    = 26; // Saída PWM para TIP31 (Driver do Cooler)
 const int PINO_LED_STATUS    = 2;  // LED Onboard para sinalização de amostragem
@@ -29,13 +29,13 @@ const int PINO_LED_STATUS    = 2;  // LED Onboard para sinalização de amostrag
 const int CANAL_AQUECEDOR    = 0;     // Timer 0 -> 1000 Hz
 const int CANAL_COOLER       = 2;     // Canal 2 usa Timer 1 (independente do aquecedor!)
 const int FREQ_PWM_AQUECEDOR = 1000;  // 1 kHz para o aquecedor
-const int FREQ_PWM_COOLER    = 33;    // 33 Hz para o cooler (chaveamento 12V sem travar)
+const int FREQ_PWM_COOLER    = 33;    // 33 Hz para o cooler 
 const int RES_PWM            = 16;    // 16 bits (faixa 0 a 65535)
 const uint32_t PWM_MAX_16B   = 65535;
-const float FATOR_10_PARA_16_BITS = 64.0f; //65535.0f / 1023.0f; // ~64.06158
+const float FATOR_10_PARA_16_BITS = 64.0f; //65536.0f / 1024.0f;
 
 // Parâmetros da perturbação triangular do Cooler (em % de duty cycle)
-constexpr float COOLER_W0_PCT  = 30.0f; // Patamar constante W0 = 50% (32768)
+constexpr float COOLER_W0_PCT  = 30.0f; // Patamar constante W0 = 30% (19661)
 constexpr float COOLER_AMP_PCT = 15.0f; // Amplitude A = 15% -> oscila entre 35% e 65%
 static_assert((COOLER_W0_PCT - COOLER_AMP_PCT >= 0.0f) && (COOLER_W0_PCT + COOLER_AMP_PCT <= 100.0f),
               "Duty cycle do cooler fora da faixa 0-100%!");
@@ -43,7 +43,7 @@ static_assert((COOLER_W0_PCT - COOLER_AMP_PCT >= 0.0f) && (COOLER_W0_PCT + COOLE
 static bool terminou = false;
 
 // --- 3. Parâmetros do Processo e Projeto (Grupo 1 - Parte5.m) ---
-const unsigned long TS_MS = 3335;  // Ts = 3.335 s
+const unsigned long TS_MS = 3335;  // Ts = 3.335 s = 3355 ms
 const float Ts  = 3.335f;
 
 const float Kp  = 0.1239f;
@@ -65,18 +65,18 @@ const float K[4]  = { -0.08248622f, -5.61999941f, 64.59947045f, 0.46592840f };
 const float Ki    = 0.46592840f;
 const float Nb    = 4.70210403f;
 
-const float L[4]  = { 462.29268053f, 23.32737115f, 2.14461041f, 1.57884201f };//{ 216.110064f, 19.416373f, 1.660086f, 1.269508f };
-const float Lo[2] = { 56.70952549f, 61.05213666f };//{ 35.729817f, 40.770314f };
+const float L[4]  = { 462.29268053f, 23.32737115f, 2.14461041f, 1.57884201f }; //{ 216.110064f, 19.416373f, 1.660086f, 1.269508f };
+const float Lo[2] = { 56.70952549f, 61.05213666f }; //{ 35.729817f, 40.770314f };
 
 // Chaves de controle do experimento
 const bool ATIVAR_ANTI_WINDUP = true;
 const bool ATIVAR_OBS_W       = true;
 const bool COMPENSAR_TA       = true;
 
-// --- 5. Variáveis Globais de Estado (Blocos 1/z do Diagrama) ---
-float x1e = 0.0f, x2e = 0.0f, x3e = 0.0f, x4e = 0.0f; // Observador do processo
-float xs1 = 0.0f, xs2 = 0.0f;                         // Observador de perturbações senoidais
-float x4_pi = 0.0f;                                   // Integrador do canal PI
+// --- 5. Variáveis Globais de Estado ---
+float x1e = 0.0f, x2e = 0.0f, x3e = 0.0f, x4e = 0.0f; // Observador do Processo
+float xs1 = 0.0f, xs2 = 0.0f;                         // Observador de Perturbações senoidais
+float x4_pi = 0.0f;                                   // Estado do canal PI
 
 // --- 6. Variáveis de Temporização e Métricas ---
 unsigned long tempo_inicio = 0;
@@ -90,7 +90,6 @@ float lerTemperaturaLM35(int pino) {
     long soma_adc = 0;
     const int NUM_AMOSTRAS = 30;
 
-    // Leitura prévia de descarte para estabilizar o multiplexador do ADC1
     analogRead(pino);
     delayMicroseconds(200);
 
@@ -104,11 +103,11 @@ float lerTemperaturaLM35(int pino) {
 
 // --- Modo de Operação do Cooler ---
 int obterModoCooler(float t) {
-    if (t < 1000.0f) return 0; // Desligado
-    if (t < 1800.0f) return 1; // Degrau constante (W0 = 50%)
-    if (t < 3000.0f) return 2; // Onda triangular (T = 96.0 s, Grupo 1)
-    if (t < 3600.0f) return 1; // Degrau constante (W0 = 50%)
-    return 0;                  // Desligado após 3600s
+    if (t < 1000.0f) return 0;  // Desligado
+    if (t < 1800.0f) return 1;  // Degrau constante (W0 = 30%)
+    if (t < 3000.0f) return 2;  // Onda triangular (T = 96.0 s, Grupo 1)
+    if (t < 3600.0f) return 1;  // Degrau constante (W0 = 30%)
+    return 0;                   // Desligado após 3600s
 }
 
 // --- Cálculo do Duty Cycle (%) e Contagens 16 bits do Cooler ---
@@ -119,11 +118,11 @@ uint32_t calcularPWMCooler16b(float t) {
     if (modo == 0) {
         duty_pct = 0.0f;
     } else if (modo == 1) {
-        duty_pct = COOLER_W0_PCT; // 50%
+        duty_pct = COOLER_W0_PCT; // 30%
     } else if (modo == 2) {
         // Fase de 0 a 1 dentro do período de 96 s (+0.25 faz começar em 50% subindo)
         float phase = fmodf((t - 1800.0f) / T_onda + 0.25f, 1.0f);
-        float tri   = 1.0f - 4.0f * fabsf(phase - 0.5f); // Triângulo simétrico [-1, +1]
+        float tri   = 1.0f - 4.0f * fabsf(phase - 0.5f); // Triângulo simétrico [-1, +1] em torno do valor da perturbação constante
         duty_pct    = COOLER_W0_PCT + COOLER_AMP_PCT * tri;
     }
 
@@ -132,7 +131,7 @@ uint32_t calcularPWMCooler16b(float t) {
     return w_counts;
 }
 
-// --- Gerador da Referência (Degraus de +10 °C em torno do PO = 45 °C) ---
+// --- Gerador da Referência (Degraus de +/- 5°C em torno do PO = 45 °C) ---
 float calcularSetpoint(float t) {
     if (t < 400.0f)  return PO - 5.0f; // 40.0 °C
     if (t < 800.0f)  return PO + 5.0f; // 50.0 °C
@@ -141,11 +140,12 @@ float calcularSetpoint(float t) {
     if (t < 2000.0f) return PO - 5.0f; // 40.0 °C
     if (t < 2400.0f) return PO + 5.0f; // 50.0 °C
     if (t < 2800.0f) return PO - 5.0f; // 40.0 °C
-    if (t < 3200.0f) return PO + 5.0f; // 50.0 °C (Degrau de avaliação tr, Mp, ts em t=2800s)
+    if (t < 3200.0f) return PO + 5.0f; // 50.0 °C
     if (t < 3600.0f) return PO - 5.0f; // 40.0 °C
     return PO;
 }
 
+// Função determinando em quais pinos/canais da ESP introduzir o sinal PWM
 static void escreverPWM(uint32_t duty_aq, uint32_t duty_co) {
 #if defined(ESP_ARDUINO_VERSION) && ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 0, 0)
     ledcWrite(PINO_PWM_AQUECEDOR, duty_aq);
@@ -156,6 +156,7 @@ static void escreverPWM(uint32_t duty_aq, uint32_t duty_co) {
 #endif
 }
 
+// Função genérica para desligar os sinais emitidos pela ESP32
 static void desligarExperimento(float ise) {
     escreverPWM(0, 0);
     Serial.print("% FIM  ISE(2100-3000 s) = ");
@@ -184,6 +185,7 @@ void setup() {
         ledcAttachPin(PINO_PWM_COOLER, CANAL_COOLER);
     #endif
 
+    // Reset inicial de quaisquer estado previamente existentes na ESP32
     escreverPWM(0, 0);
 
     Serial.println("% ==============================================================================");
@@ -205,6 +207,7 @@ void loop() {
         tempo_anterior = tempo_atual;
         tempo_decorrido_s = (float)(tempo_atual - tempo_inicio) / 1000.0f;
 
+        // Desliga automaticamente após o tempo do experimento
         if (tempo_decorrido_s >= 3601.0f) {
             desligarExperimento(ISE);
             return;
@@ -217,7 +220,7 @@ void loop() {
         float y_temp = lerTemperaturaLM35(PINO_LM35_PROCESSO);
         float ta_amb = lerTemperaturaLM35(PINO_LM35_AMBIENTE);
 
-        // Proteção térmica de segurança
+        // Caso a temperatura passe de um certo valor, desligar a ESP32
         if (y_temp >= 65.0f) {
             desligarExperimento(ISE);
             return;
@@ -285,7 +288,7 @@ void loop() {
         float entrada_int = (ATIVAR_ANTI_WINDUP && saturado) ? 0.0f : e_r;
         float x4_pi_next  = x4_pi + entrada_int;
 
-        // B) Observador do Modelo do Processo (equações escalares diretas)
+        // B) Observador do Modelo do Processo
         float x1e_next = (1.0f - Ts / Tp1) * x1e + Kp * (U + We) + L[0] * e_e;
         float x2e_next = (1.0f - Ts / Tp2) * x2e + Kp * (U + We) + L[1] * e_e;
         float x3e_next = (Am * Ts / Tp1) * x1e + (Bm * Ts / Tp2) * x2e + L[2] * e_e;
@@ -295,7 +298,7 @@ void loop() {
         float xs1_next = 2.0f * cos_w0_Ts * xs1 - xs2 + Lo[0] * e_e;
         float xs2_next = xs1 + Lo[1] * e_e;
 
-        // Efetiva a atualização síncrona
+        // Atualização dos Estados 
         x4_pi = x4_pi_next;
         x1e   = x1e_next;
         x2e   = x2e_next;
@@ -304,7 +307,8 @@ void loop() {
         xs1   = xs1_next;
         xs2   = xs2_next;
 
-        // 10. Envio de dados via Serial (10 colunas compatíveis com o Live Script MATLAB)
+        // 10. Envio de dados por porta serial (para aquisição em tempo real no MATLAB)
+
         Serial.print(tempo_decorrido_s, 2); Serial.print(",");
         Serial.print(r_setpoint, 2);        Serial.print(",");
         Serial.print(y_temp, 2);            Serial.print(",");
